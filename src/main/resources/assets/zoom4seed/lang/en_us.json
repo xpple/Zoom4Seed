@@ -1,0 +1,7 @@
+{
+  "commands.z4s:crack.startedCracking": "Started cracking!",
+  "commands.z4s:crack.success": "Found seed %s!",
+  "commands.z4s:crack.noMatch": "No match found in table!",
+  "commands.z4s:crack.tableNotFound": "Table not found!",
+  "commands.z4s:crack.unknownError": "An unknown error occurred"
+}

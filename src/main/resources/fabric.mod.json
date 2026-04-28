@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "zoom4seed",
+  "version": "${version}",
+  "name": "Zoom4Seed",
+  "description": "Seed cracker that uses the biome zoom seed",
+  "authors": [
+    "xpple"
+  ],
+  "contact": {},
+  "license": "LGPL-3.0",
+  "icon": "assets/zoom4seed/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.xpple.zoom4seed.Zoom4Seed"
+    ]
+  },
+  "mixins": [
+    "zoom4seed.mixins.json"
+  ],
+  "accessWidener": "zoom4seed.aw",
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version_dependency}"
+  }
+}
