@@ -159,11 +159,13 @@ __global__ void recoverSeed(const Pair * __restrict__ table, uint64_t target_has
         return;
     }
 
-    const uint32_t t = blockIdx.x * blockDim.x + threadIdx.x;
+    const uint32_t linear_id = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (t >= CHAIN_SIZE) {
+    if (linear_id >= CHAIN_SIZE) {
         return;
     }
+
+    const uint32_t t = CHAIN_SIZE - 1 - linear_id;
 
     uint64_t end = reduce(t, target_hash);
 
