@@ -9,8 +9,10 @@
 
 #ifdef __CUDA_ARCH__
 #define BSWAP32(X) __byte_perm(X, 0, 0x0123)
+#define UNROLL _Pragma("unroll")
 #else
 #define BSWAP32(X) __builtin_bswap32(X)
+#define UNROLL
 #endif
 
 ATTR(const, always_inline, artificial)
@@ -48,10 +50,12 @@ __host__ __device__ __forceinline__ static uint64_t sha256_64(const uint64_t see
     m[0] = BSWAP32(static_cast<uint32_t>(seed));
     m[1] = BSWAP32(static_cast<uint32_t>(seed >> 32));
     m[2] = 0x80000000;
+    UNROLL
     for (i = 3; i < 15; i++)
         m[i] = 0;
     m[15] = 0x00000040;
 
+    UNROLL
     for (i = 16; i < 64; ++i)
     {
         m[i] = m[i - 7] + m[i - 16];
@@ -70,6 +74,7 @@ __host__ __device__ __forceinline__ static uint64_t sha256_64(const uint64_t see
     a6 = B[6];
     a7 = B[7];
 
+    UNROLL
     for (i = 0; i < 64; i++)
     {
         x = a7 + K[i] + m[i];
