@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.nio.file.Paths;
 
@@ -40,11 +41,13 @@ public class CrackCommand {
     }
 
     private static void sendFeedback(Component component) {
+        MutableComponent prefix = ComponentUtils.wrapInSquareBrackets(Component.literal(Zoom4Seed.MOD_ID).withStyle(ChatFormatting.DARK_AQUA));
+        Component prefixed = prefix.append(" ").append(component);
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
-            Zoom4Seed.LOGGER.info(component.getString());
+            Zoom4Seed.LOGGER.info(prefixed.getString());
             return;
         }
-        Minecraft.getInstance().schedule(() -> player.sendSystemMessage(component));
+        Minecraft.getInstance().schedule(() -> player.sendSystemMessage(prefixed));
     }
 }
