@@ -42,3 +42,4 @@ logs/
 
 # zoom4seed
 src/main/resources/libzoom4seed.so
+table_*.bin

@@ -62,6 +62,8 @@ public final class NativeHelper {
         SUCCESS,
         NO_MATCH,
         FILE_NOT_FOUND,
+        INCORRECT_TABLE_SIZE,
+        MMAP_ERROR,
         UNKNOWN_ERROR,
     }
 }

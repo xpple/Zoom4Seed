@@ -27,6 +27,7 @@ public class CrackCommand {
     private static int crack(FabricClientCommandSource source, String path) {
         long biomeZoomSeed = source.getLevel().getBiomeManager().biomeZoomSeed;
         Thread.startVirtualThread(() -> {
+            sendFeedback(Component.translatable("commands.z4s:crack.detectedBiomeZoomSeed", ComponentUtils.copyOnClickText(Long.toString(biomeZoomSeed))));
             sendFeedback(Component.translatable("commands.z4s:crack.startedCracking"));
             long[] resultPtr = new long[1];
             NativeHelper.ResultCode resultCode = NativeHelper.crack(biomeZoomSeed, Paths.get(path), resultPtr);
@@ -34,6 +35,8 @@ public class CrackCommand {
                 case SUCCESS -> sendFeedback(Component.translatable("commands.z4s:crack.success", ComponentUtils.copyOnClickText(Long.toString(resultPtr[0]))));
                 case NO_MATCH -> sendFeedback(Component.translatable("commands.z4s:crack.noMatch").withStyle(ChatFormatting.RED));
                 case FILE_NOT_FOUND -> sendFeedback(Component.translatable("commands.z4s:crack.tableNotFound").withStyle(ChatFormatting.RED));
+                case INCORRECT_TABLE_SIZE -> sendFeedback(Component.translatable("commands.z4s:crack.incorrectTableSize").withStyle(ChatFormatting.RED));
+                case MMAP_ERROR -> sendFeedback(Component.translatable("commands.z4s:crack.mmapError").withStyle(ChatFormatting.RED));
                 case UNKNOWN_ERROR -> sendFeedback(Component.translatable("commands.z4s:crack.unknownError").withStyle(ChatFormatting.RED));
             }
         });

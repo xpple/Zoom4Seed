@@ -13,6 +13,11 @@ loom {
     accessWidenerPath = file('src/main/resources/zoom4seed.aw')
 }
 
+loom.runs.configureEach {
+    jvmArguments.add("-enableassertions")
+    systemProperties.put("fabric.loom.suppressNarratorError", "true")
+}
+
 repositories {
     mavenCentral()
     maven {

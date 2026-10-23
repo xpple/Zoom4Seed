@@ -1,3 +1,5 @@
+// code assumes little endian byte order
+
 #include <cassert>
 #include <cinttypes>
 #include <csignal>
@@ -5,6 +7,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+
+#include <sys/mman.h>
+#include <sys/stat.h>
 
 #include <cuda_runtime.h>
 #include <thrust/sort.h>
@@ -23,6 +28,11 @@
 
 #define MASK_48 ((UINT64_C(1) << 48) - 1)
 
+#define RECOVER_BATCH_SIZE 65536
+
+// increment to create independent tables
+#define TABLE_INDEX 0
+
 #define PANIC(...) do {           \
     fprintf(stderr, __VA_ARGS__); \
     abort();                      \
@@ -30,7 +40,7 @@
 
 #define TRY_CUDA(expr) try_cuda(expr, __FILE__, __LINE__)
 
-void try_cuda(cudaError_t error, const char *file, uint64_t line) {
+static void try_cuda(cudaError_t error, const char *file, uint64_t line) {
     if (error == cudaSuccess) {
         return;
     }
@@ -41,34 +51,6 @@ void try_cuda(cudaError_t error, const char *file, uint64_t line) {
 STRUCT(Pair) {
     uint64_t end, start;
 };
-
-__host__ static inline void write48Bits(FILE *f, uint64_t value) {
-    uint8_t buf[6];
-    for (int i = 0; i < 6; i++) {
-        buf[i] = (value >> (8 * i)) & 0xff;
-    }
-    fwrite(buf, 1, 6, f);
-}
-
-__host__ static inline void read48Bits(FILE *f, uint64_t *value) {
-    uint8_t buf[6];
-    fread(buf, 1, 6, f);
-    uint64_t u = 0;
-    for (int i = 0; i < 6; i++) {
-        u |= static_cast<uint64_t>(buf[i]) << (8 * i);
-    }
-    *value = u;
-}
-
-__host__ static inline Pair readPair(FILE *f, uint64_t idx) {
-    Pair p = {};
-    uint64_t offset = idx * (sizeof(uint64_t) + 6);
-
-    fseek(f, offset, SEEK_SET);
-    fread(&p.end, sizeof(uint64_t), 1, f);
-    read48Bits(f, &p.start);
-    return p;
-}
 
 struct cmp_pair {
     __device__ bool operator()(const Pair& a, const Pair& b) const {
@@ -90,10 +72,11 @@ __host__ __device__ __forceinline__ static uint64_t hash(uint64_t pass) {
 }
 
 __host__ __device__ __forceinline__ static uint64_t reduce(uint32_t i, uint64_t hash) {
-    return (hash ^ (i * 0x9e3779b97f4a7c15ULL)) & MASK_48;
+    constexpr uint64_t tableSalt = static_cast<uint64_t>(TABLE_INDEX) * 0xd1b54a32d192ed03ULL;
+    return (hash ^ (i * 0x9e3779b97f4a7c15ULL) ^ tableSalt) & MASK_48;
 }
 
-__global__ void computeChains(Pair *pairs) {
+__global__ static void computeChains(Pair *pairs) {
     const uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     const uint64_t stride = blockDim.x * gridDim.x;
 
@@ -110,7 +93,7 @@ __global__ void computeChains(Pair *pairs) {
     }
 }
 
-__global__ void resolveDuplicates(Pair *pairs, int *foundDuplicates) {
+__global__ static void resolveDuplicates(Pair *pairs, int *foundDuplicates) {
     const uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     const uint64_t stride = blockDim.x * gridDim.x;
 
@@ -132,40 +115,35 @@ __global__ void resolveDuplicates(Pair *pairs, int *foundDuplicates) {
     }
 }
 
-__device__ static int findInTable(const Pair * __restrict__ table, uint64_t target_end, Pair *out) {
+__device__ static int64_t findInTable(const uint64_t * __restrict__ ends, uint64_t target_end) {
     int64_t lo = 0, hi = NUM_CHAINS - 1;
 
     while (lo <= hi) {
         const int64_t mid = (lo + hi) >> 1;
-        const Pair p = table[mid];
+        const uint64_t end = ends[mid];
 
-        if (p.end == target_end) {
-            *out = p;
-            return 1;
+        if (end == target_end) {
+            return mid;
         }
 
-        if (p.end < target_end) {
+        if (end < target_end) {
             lo = mid + 1;
         } else {
             hi = mid - 1;
         }
     }
 
-    return 0;
+    return -1;
 }
 
-__global__ void recoverSeed(const Pair * __restrict__ table, uint64_t target_hash, uint64_t *result, int *hasResult) {
-    if (*hasResult) {
-        return;
-    }
-
+__global__ static void recoverSeed(const uint64_t * __restrict__ ends, uint64_t target_hash, int64_t *matches, uint32_t first, uint32_t count) {
     const uint32_t linear_id = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (linear_id >= CHAIN_SIZE) {
+    if (linear_id >= count) {
         return;
     }
 
-    const uint32_t t = CHAIN_SIZE - 1 - linear_id;
+    const uint32_t t = CHAIN_SIZE - 1 - (first + linear_id);
 
     uint64_t end = reduce(t, target_hash);
 
@@ -174,19 +152,29 @@ __global__ void recoverSeed(const Pair * __restrict__ table, uint64_t target_has
         end = reduce(i, h);
     }
 
-    Pair match;
-    if (!findInTable(table, end, &match)) {
+    // each thread writes the found index or -1
+    matches[linear_id] = findInTable(ends, end);
+}
+
+__global__ static void verifySeeds(const int64_t * __restrict__ starts, uint64_t target_hash, uint32_t first, uint32_t count, uint64_t *result, int *hasResult) {
+    const uint32_t linear_id = blockIdx.x * blockDim.x + threadIdx.x;
+    if (linear_id >= count || starts[linear_id] < 0) {
         return;
     }
 
-    uint64_t p = match.start;
+    const uint32_t t = CHAIN_SIZE - 1 - (first + linear_id);
+    auto p = static_cast<uint64_t>(starts[linear_id]);
+    for (uint32_t i = 0; i <= t; ++i) {
+        // check only periodically
+        if ((i & 255u) == 0 && atomicAdd(hasResult, 0)) {
+            return;
+        }
 
-    for (uint32_t i = 0; i < CHAIN_SIZE; ++i) {
         const uint64_t h = hash(p);
-
         if (h == target_hash) {
-            atomicExch(hasResult, 1);
-            atomicExch(reinterpret_cast<unsigned long long int*>(result), nextLong(p));
+            if (atomicCAS(hasResult, 0, 1) == 0) {
+                *result = nextLong(p);
+            }
             return;
         }
 
@@ -194,70 +182,102 @@ __global__ void recoverSeed(const Pair * __restrict__ table, uint64_t target_has
     }
 }
 
-enum { R_SUCCESS = 0, R_NO_MATCH, R_FILE_NOT_FOUND, R_UNKNOWN_ERROR, };
+enum { R_SUCCESS = 0, R_NO_MATCH, R_FILE_NOT_FOUND, R_INCORRECT_TABLE_SIZE, R_MMAP_ERROR, R_UNKNOWN_ERROR, };
 extern "C"
 __host__ int crack(uint64_t hash, const char *name, uint64_t *result) {
-    Pair *pairsHost = static_cast<Pair*>(malloc(NUM_CHAINS * sizeof(Pair)));
-    FILE *f = fopen(name, "rb");
-    if (f == NULL) {
-        if (errno == ENOENT) {
-            return R_FILE_NOT_FOUND;
-        }
+    constexpr size_t endsBytes = NUM_CHAINS * sizeof(uint64_t);
+    constexpr size_t tableBytes = 2 * endsBytes;
+    constexpr uint32_t batchSize = CHAIN_SIZE < RECOVER_BATCH_SIZE ? CHAIN_SIZE : RECOVER_BATCH_SIZE;
+    constexpr size_t matchesBytes = batchSize * sizeof(int64_t);
+    const int fd = open(name, O_RDONLY);
+    if (fd == -1) {
+        return errno == ENOENT ? R_FILE_NOT_FOUND : R_UNKNOWN_ERROR;
+    }
+
+    struct stat st{};
+    if (fstat(fd, &st) == -1) {
+        close(fd);
         return R_UNKNOWN_ERROR;
     }
-    for (uint64_t ci = 0; ci < NUM_CHAINS; ++ci) {
-        pairsHost[ci] = readPair(f, ci);
+    if (st.st_size != static_cast<off_t>(tableBytes)) {
+        close(fd);
+        return R_INCORRECT_TABLE_SIZE;
     }
-    fclose(f);
-    Pair *pairsDevice;
-    TRY_CUDA(cudaMalloc(&pairsDevice, NUM_CHAINS * sizeof(Pair)));
-    TRY_CUDA(cudaMemcpy(pairsDevice, pairsHost, NUM_CHAINS * sizeof(Pair), cudaMemcpyHostToDevice));
-    free(pairsHost);
+
+    void *mapping = mmap(NULL, tableBytes, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (mapping == MAP_FAILED) {
+        return R_MMAP_ERROR;
+    }
+    const auto *ends = static_cast<const uint64_t*>(mapping);
+    const uint64_t *starts = ends + NUM_CHAINS;
+
+    uint64_t *endsDevice;
+    TRY_CUDA(cudaMalloc(&endsDevice, endsBytes));
+    TRY_CUDA(cudaMemcpy(endsDevice, ends, endsBytes, cudaMemcpyHostToDevice));
+
+    int64_t *matchesDevice;
+    TRY_CUDA(cudaMalloc(&matchesDevice, matchesBytes));
 
     uint64_t *resultDevice;
     TRY_CUDA(cudaMalloc(&resultDevice, sizeof(uint64_t)));
-    TRY_CUDA(cudaMemset(resultDevice, 0, sizeof(uint64_t)));
-
     int *hasResultDevice;
     TRY_CUDA(cudaMalloc(&hasResultDevice, sizeof(int)));
     TRY_CUDA(cudaMemset(hasResultDevice, 0, sizeof(int)));
 
     int blockSize = 0, minGridSize = 0;
     TRY_CUDA(cudaOccupancyMaxPotentialBlockSize(&minGridSize, &blockSize, recoverSeed));
-    int gridSize = static_cast<int>((CHAIN_SIZE + blockSize - 1) / blockSize);
-    // printf("CHAIN_SIZE: %" PRIu64 ", blockSize: %d, gridSize: %d\n", CHAIN_SIZE, blockSize, gridSize);
+    int verifyBlockSize = 0, verifyMinGridSize = 0;
+    TRY_CUDA(cudaOccupancyMaxPotentialBlockSize(&verifyMinGridSize, &verifyBlockSize, verifySeeds));
+    std::vector<int64_t> matches(batchSize);
+    int hasResult = 0;
+    for (uint64_t first = 0; first < CHAIN_SIZE && !hasResult; first += batchSize) {
+        const uint32_t count = CHAIN_SIZE - first < batchSize ? CHAIN_SIZE - first : batchSize;
+        int gridSize = static_cast<int>((static_cast<uint64_t>(count) + blockSize - 1) / blockSize);
 
-    recoverSeed<<<gridSize, blockSize>>>(pairsDevice, hash, resultDevice, hasResultDevice);
+        recoverSeed<<<gridSize, blockSize>>>(endsDevice, hash, matchesDevice, static_cast<uint32_t>(first), count);
+        TRY_CUDA(cudaGetLastError());
+        TRY_CUDA(cudaDeviceSynchronize());
+        TRY_CUDA(cudaMemcpy(matches.data(), matchesDevice, count * sizeof(int64_t), cudaMemcpyDeviceToHost));
 
-    TRY_CUDA(cudaGetLastError());
-    TRY_CUDA(cudaDeviceSynchronize());
+        bool hasMatches = false;
+        for (uint32_t m = 0; m < count; ++m) {
+            if (const int64_t match = matches[m]; match >= 0) {
+                matches[m] = static_cast<int64_t>(starts[match]);
+                hasMatches = true;
+            }
+        }
+        if (!hasMatches) {
+            continue;
+        }
 
-    TRY_CUDA(cudaFree(pairsDevice));
-
-    int hasResult;
-
-    TRY_CUDA(cudaMemcpy(&hasResult, hasResultDevice, sizeof(int), cudaMemcpyDeviceToHost));
-    TRY_CUDA(cudaFree(hasResultDevice));
+        TRY_CUDA(cudaMemcpy(matchesDevice, matches.data(), count * sizeof(int64_t), cudaMemcpyHostToDevice));
+        int verifyGridSize = static_cast<int>((static_cast<uint64_t>(count) + verifyBlockSize - 1) / verifyBlockSize);
+        verifySeeds<<<verifyGridSize, verifyBlockSize>>>(matchesDevice, hash, static_cast<uint32_t>(first), count, resultDevice, hasResultDevice);
+        TRY_CUDA(cudaGetLastError());
+        TRY_CUDA(cudaMemcpy(&hasResult, hasResultDevice, sizeof(int), cudaMemcpyDeviceToHost));
+    }
 
     if (hasResult) {
         TRY_CUDA(cudaMemcpy(result, resultDevice, sizeof(uint64_t), cudaMemcpyDeviceToHost));
-        TRY_CUDA(cudaFree(resultDevice));
-        return R_SUCCESS;
     }
-
+    TRY_CUDA(cudaFree(hasResultDevice));
     TRY_CUDA(cudaFree(resultDevice));
-
-    return R_NO_MATCH;
+    TRY_CUDA(cudaFree(matchesDevice));
+    TRY_CUDA(cudaFree(endsDevice));
+    munmap(mapping, tableBytes);
+    return hasResult ? R_SUCCESS : R_NO_MATCH;
 }
 
 int main() {
-    if (0) {
+    if (1) {
         uint64_t ws = nextLong(8765453);
         uint64_t hws = sha256_64(ws);
         printf("seed: %" PRId64 ", hws: %" PRId64 "\n", ws, hws);
         uint64_t seed;
-        if (crack(hws, "../resources/table_1777314912.bin", &seed) != R_SUCCESS) {
-            printf("no seed found!\n");
+        auto tableName = "./table_1777314912_0.bin";
+        if (crack(hws, tableName, &seed) != R_SUCCESS) {
+            printf("no match found in table!\n");
             return 0;
         }
         printf("found seed: %" PRId64 "\n", seed);
@@ -319,9 +339,9 @@ int main() {
     TRY_CUDA(cudaFree(pairsDevice));
 
     int64_t seconds = time(NULL);
-    int len = snprintf(NULL, 0, "table_%" PRId64 ".bin", seconds);
+    int len = snprintf(NULL, 0, "table_%" PRId64 "_%" PRIu64 ".bin", seconds, static_cast<uint64_t>(TABLE_INDEX));
     char name[len + 1];
-    snprintf(name, sizeof(name), "table_%" PRId64 ".bin", seconds);
+    snprintf(name, sizeof(name), "table_%" PRId64 "_%" PRIu64 ".bin", seconds, static_cast<uint64_t>(TABLE_INDEX));
     FILE *f = fopen(name, "wb");
     if (f == NULL) {
         perror("fopen");
@@ -330,10 +350,10 @@ int main() {
     }
 
     for (uint64_t ci = 0; ci < NUM_CHAINS; ++ci) {
-        auto [end, start] = pairsHost[ci];
-        // printf("%15" PRIu64 ", %20" PRIu64 "\n", start, end);
-        fwrite(&end, sizeof(uint64_t), 1, f);
-        write48Bits(f, start);
+        fwrite(&pairsHost[ci].end, sizeof(uint64_t), 1, f);
+    }
+    for (uint64_t ci = 0; ci < NUM_CHAINS; ++ci) {
+        fwrite(&pairsHost[ci].start, sizeof(uint64_t), 1, f);
     }
 
     fclose(f);
