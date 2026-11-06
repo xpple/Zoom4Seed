@@ -8,8 +8,8 @@ add_library(zoom4seed SHARED zoom4seed.cu)
 # add_executable(zoom4seed zoom4seed.cu)
 
 set_target_properties(zoom4seed PROPERTIES
-        CUDA_SEPARABLE_COMPILATION ON
-        POSITION_INDEPENDENT_CODE ON
+    CUDA_SEPARABLE_COMPILATION ON
+    POSITION_INDEPENDENT_CODE ON
 )
 
 if(NOT CMAKE_BUILD_TYPE)
@@ -17,14 +17,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 target_compile_options(zoom4seed PRIVATE
-        # Host flags
-        $<$<COMPILE_LANGUAGE:CXX>:-O3 -fPIC -fwrapv -Wall -Wextra>
+    # Host flags
+    $<$<COMPILE_LANGUAGE:CXX>:-O3 -fPIC -fwrapv -Wall -Wextra>
 
-        # CUDA flags
-        $<$<COMPILE_LANGUAGE:CUDA>:-O3
-        -Xcompiler=-fPIC
-        -Xcompiler=-fwrapv
-        -Xcompiler=-Wall
-        -Xcompiler=-Wextra
-        >
+    # CUDA flags
+    $<$<COMPILE_LANGUAGE:CUDA>:-O3
+    -Xcompiler=-fPIC
+    -Xcompiler=-fwrapv
+    -Xcompiler=-Wall
+    -Xcompiler=-Wextra
+    >
 )

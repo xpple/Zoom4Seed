@@ -6,5 +6,12 @@
   "commands.z4s:crack.tableNotFound": "Table not found!",
   "commands.z4s:crack.incorrectTableSize": "Incorrect table size!",
   "commands.z4s:crack.mmapError": "An error occurred with mmap!",
-  "commands.z4s:crack.unknownError": "An unknown error occurred"
+  "commands.z4s:crack.unknownError": "An unknown error occurred",
+
+  "commands.z4s:infer.mustBeInOverworld": "You must be in the Overworld!",
+  "commands.z4s:infer.notEnoughData": "Collect at least %s biome borders!",
+  "commands.z4s:infer.serverBiomeZoomSeed": "Server biome zoom seed: %s",
+  "commands.z4s:infer.noResults": "No results found!",
+  "commands.z4s:infer.foundResults": "Found %s results",
+  "commands.z4s:infer.result": "- %s"
 }

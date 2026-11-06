@@ -42,4 +42,5 @@ logs/
 
 # zoom4seed
 src/main/resources/libzoom4seed.so
+src/main/resources/libzoombrute.so
 table_*.bin
