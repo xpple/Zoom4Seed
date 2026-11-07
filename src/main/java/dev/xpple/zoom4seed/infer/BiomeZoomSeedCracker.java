@@ -3,9 +3,10 @@ package dev.xpple.zoom4seed.infer;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
 
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 public final class BiomeZoomSeedCracker {
     private BiomeZoomSeedCracker() {
@@ -18,7 +19,7 @@ public final class BiomeZoomSeedCracker {
     // the specific biomes do not matter, only which corners could have been chosen
     private static List<Constraint> prepare(SurfaceBiomeCollector.Result data) {
         Map<QuartPos3, Holder<Biome>> noiseBiomes = data.noiseBiomes();
-        List<Constraint> constraints = new ArrayList<>();
+        Stream.Builder<Constraint> constraints = Stream.builder();
 
         data.biomes().forEach((pos, inferredBiome) -> {
             int qx = (pos.getX() - 2) >> 2;
@@ -40,7 +41,9 @@ public final class BiomeZoomSeedCracker {
             }
         });
 
-        return constraints;
+        return constraints.build()
+            .sorted(Comparator.comparingInt(c -> Integer.bitCount(c.allowedCorners)))
+            .toList();
     }
 
     public record Constraint(int x, int y, int z, int allowedCorners) {
