@@ -199,6 +199,21 @@ public final class SurfaceBiomeCollector {
         map.put(Blocks.CALCITE, OverworldSurfaceTypes.CALCITE);
         map.put(Blocks.MYCELIUM, OverworldSurfaceTypes.MYCELIUM);
         map.put(Blocks.SNOW_BLOCK, OverworldSurfaceTypes.SNOW_BLOCK);
+        map.put(Blocks.RED_SAND, OverworldSurfaceTypes.RED_SAND);
+        map.put(Blocks.RED_SANDSTONE, OverworldSurfaceTypes.RED_SANDSTONE);
+        map.put(Blocks.TERRACOTTA, OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.orange(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.yellow(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.brown(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.red(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.white(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.DYED_TERRACOTTA.lightGray(), OverworldSurfaceTypes.TERRACOTTA);
+        map.put(Blocks.MUD, OverworldSurfaceTypes.MUD);
+        map.put(Blocks.POWDER_SNOW, OverworldSurfaceTypes.POWDER_SNOW);
+        map.put(Blocks.ICE, OverworldSurfaceTypes.ICE);
+        map.put(Blocks.PACKED_ICE, OverworldSurfaceTypes.PACKED_ICE);
+        map.put(Blocks.SULFUR, OverworldSurfaceTypes.SULFUR);
+        map.put(Blocks.CINNABAR, OverworldSurfaceTypes.CINNABAR);
         return Object2IntMaps.unmodifiable(map);
     });
 

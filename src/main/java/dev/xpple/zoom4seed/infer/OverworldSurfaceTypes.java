@@ -38,6 +38,7 @@ public final class OverworldSurfaceTypes {
         .put(Biomes.SNOWY_TAIGA, SurfaceType.DEFAULT)
         .put(Biomes.SPARSE_JUNGLE, SurfaceType.DEFAULT)
         .put(Biomes.SUNFLOWER_PLAINS, SurfaceType.DEFAULT)
+        .put(Biomes.SWAMP, SurfaceType.DEFAULT)
         .put(Biomes.TAIGA, SurfaceType.DEFAULT)
         .put(Biomes.WINDSWEPT_FOREST, SurfaceType.DEFAULT)
 
@@ -47,6 +48,11 @@ public final class OverworldSurfaceTypes {
         .put(Biomes.WARM_OCEAN, SurfaceType.WARM_OCEAN)
 
         .put(Biomes.DESERT, SurfaceType.DESERT)
+
+        .put(Biomes.BADLANDS, SurfaceType.BADLANDS)
+        .put(Biomes.ERODED_BADLANDS, SurfaceType.BADLANDS)
+
+        .put(Biomes.WOODED_BADLANDS, SurfaceType.WOODED_BADLANDS)
 
         .put(Biomes.LUKEWARM_OCEAN, SurfaceType.LUKEWARM_OCEAN)
         .put(Biomes.DEEP_LUKEWARM_OCEAN, SurfaceType.LUKEWARM_OCEAN)
@@ -60,6 +66,18 @@ public final class OverworldSurfaceTypes {
         .put(Biomes.MUSHROOM_FIELDS, SurfaceType.MYCELIUM)
 
         .put(Biomes.ICE_SPIKES, SurfaceType.ICE_SPIKES)
+
+        .put(Biomes.FROZEN_PEAKS, SurfaceType.FROZEN_PEAKS)
+
+        .put(Biomes.JAGGED_PEAKS, SurfaceType.JAGGED_PEAKS)
+
+        .put(Biomes.SNOWY_SLOPES, SurfaceType.SNOWY_SLOPES)
+
+        .put(Biomes.GROVE, SurfaceType.GROVE)
+
+        .put(Biomes.MANGROVE_SWAMP, SurfaceType.MANGROVE_SWAMP)
+
+        .put(Biomes.SULFUR_CAVES, SurfaceType.SULFUR_CAVES)
 
         .put(Biomes.OLD_GROWTH_PINE_TAIGA, SurfaceType.OLD_GROWTH_TAIGA)
         .put(Biomes.OLD_GROWTH_SPRUCE_TAIGA, SurfaceType.OLD_GROWTH_TAIGA)
@@ -83,6 +101,15 @@ public final class OverworldSurfaceTypes {
     public static final int CALCITE = 1 << 7;
     public static final int MYCELIUM = 1 << 8;
     public static final int SNOW_BLOCK = 1 << 9;
+    public static final int RED_SAND = 1 << 10;
+    public static final int RED_SANDSTONE = 1 << 11;
+    public static final int TERRACOTTA = 1 << 12;
+    public static final int MUD = 1 << 13;
+    public static final int POWDER_SNOW = 1 << 14;
+    public static final int ICE = 1 << 15;
+    public static final int PACKED_ICE = 1 << 16;
+    public static final int SULFUR = 1 << 17;
+    public static final int CINNABAR = 1 << 18;
 
     public static SurfaceType of(ResourceKey<Biome> biome) {
         return MAP.getOrDefault(biome, SurfaceType.UNSUPPORTED);
@@ -98,14 +125,22 @@ public final class OverworldSurfaceTypes {
         DEFAULT(GRASS | DIRT | GRAVEL),
         BEACH(SAND | SANDSTONE | GRAVEL),
         DESERT(SAND | SANDSTONE | GRAVEL),
+        BADLANDS(RED_SAND | RED_SANDSTONE | TERRACOTTA | GRAVEL),
+        WOODED_BADLANDS(RED_SAND | RED_SANDSTONE | TERRACOTTA | COARSE_DIRT | GRASS | DIRT | GRAVEL),
         WARM_OCEAN(SAND | SANDSTONE),
         LUKEWARM_OCEAN(GRASS | DIRT | SAND | SANDSTONE),
         STONE(GRAVEL),
         STONY_SHORE(GRAVEL),
         STONY_PEAKS(CALCITE | GRAVEL),
         MYCELIUM(OverworldSurfaceTypes.MYCELIUM | DIRT | GRAVEL),
-        ICE_SPIKES(SNOW_BLOCK | GRASS | DIRT | GRAVEL),
-        OLD_GROWTH_TAIGA(SNOW_BLOCK | GRASS | DIRT | GRAVEL),
+        ICE_SPIKES(SNOW_BLOCK | DIRT | GRAVEL),
+        FROZEN_PEAKS(PACKED_ICE | ICE | SNOW_BLOCK | DIRT),
+        JAGGED_PEAKS(SNOW_BLOCK),
+        SNOWY_SLOPES(POWDER_SNOW | SNOW_BLOCK | DIRT | GRAVEL),
+        GROVE(POWDER_SNOW | SNOW_BLOCK | DIRT | GRAVEL),
+        MANGROVE_SWAMP(MUD | GRAVEL),
+        SULFUR_CAVES(SULFUR | CINNABAR | GRAVEL),
+        OLD_GROWTH_TAIGA(COARSE_DIRT | PODZOL | GRASS | DIRT | GRAVEL),
         WINDSWEPT_HILLS(GRASS | DIRT | GRAVEL),
         WINDSWEPT_SAVANNA(COARSE_DIRT | GRASS | DIRT | GRAVEL),
         WINDSWEPT_GRAVELLY_HILLS(GRASS | DIRT | GRAVEL),
